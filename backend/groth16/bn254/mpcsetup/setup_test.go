@@ -17,6 +17,7 @@
 package mpcsetup
 
 import (
+	"bytes"
 	curve "github.com/consensys/gnark-crypto/ecc/bn254"
 	"github.com/consensys/gnark-crypto/ecc/bn254/fr"
 	cs "github.com/zilong-dai/gnark/constraint/bn254"
@@ -73,8 +74,21 @@ func TestSetupCircuit(t *testing.T) {
 		assert.NoError(VerifyPhase2(&prev, &srs2))
 	}
 
-	// Extract the proving and verifying keys
-	pk, vk := ExtractKeys(&srs1, &srs2, &evals, ccs.GetNbConstraints())
+	// Persist evaluations before extracting keys, as a ceremony coordinator would.
+	var encoded bytes.Buffer
+	written, err := evals.WriteTo(&encoded)
+	assert.NoError(err)
+	assert.Equal(int64(encoded.Len()), written)
+	var decoded Phase2Evaluations
+	read, err := decoded.ReadFrom(&encoded)
+	assert.NoError(err)
+	assert.Equal(written, read)
+	assert.Zero(encoded.Len())
+	assert.Len(decoded.G1.VKK, ccs.GetNbPublicVariables())
+	assert.Equal(evals, decoded)
+
+	// Extract keys from the deserialized evaluations and verify a proof below.
+	pk, vk := ExtractKeys(&srs1, &srs2, &decoded, ccs.GetNbConstraints())
 
 	// Build the witness
 	var preImage, hash fr.Element
